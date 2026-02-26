@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Sweet Shop</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #ffe6f2; font-family: 'Comic Sans MS', cursive, sans-serif; }
+        #info {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            text-align: center;
+            color: #d63384;
+            font-size: 24px;
+            pointer-events: none;
+            text-shadow: 2px 2px 0px #fff;
+        }
+        #cursor-tracker {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #555;
+            font-size: 14px;
+        }
+    </style>
+    <!-- Import Map for Three.js -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div id="info">🍭 Welcome to the 3D Sweet Shop! 🍬<br><span style="font-size:16px">Drag to rotate • Scroll to zoom • Click candy to buy</span></div>
+    <div id="cursor-tracker">Hovering: Nothing</div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- 1. SCENE SETUP ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xffe6f2); // Pastel Pink Background
+        scene.fog = new THREE.Fog(0xffe6f2, 10, 50);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 5, 10);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        // Controls
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.maxPolarAngle = Math.PI / 2 - 0.1; // Don't go below floor
+        controls.minDistance = 5;
+        controls.maxDistance = 20;
+
+        // --- 2. LIGHTING ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+        dirLight.position.set(5, 10, 7);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        // Colorful point lights for that "candy glow"
+        const pLight1 = new THREE.PointLight(0xff00cc, 2, 10);
+        pLight1.position.set(-2, 3, 0);
+        scene.add(pLight1);
+
+        const pLight2 = new THREE.PointLight(0x00ccff, 2, 10);
+        pLight2.position.set(2, 3, 0);
+        scene.add(pLight2);
+
+        // --- 3. ENVIRONMENT ---
+        
+        // Floor
+        const floorGeo = new THREE.PlaneGeometry(50, 50);
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0xf0f0f0, roughness: 0.1, metalness: 0.1 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // The Counter (Wood texture simulation)
+        const counterGeo = new THREE.BoxGeometry(8, 2, 2);
+        const counterMat = new THREE.MeshStandardMaterial({ color: 0x8B4513 }); // SaddleBrown
+        const counter = new THREE.Mesh(counterGeo, counterMat);
+        counter.position.set(0, 1, -2);
+        counter.castShadow = true;
+        counter.receiveShadow = true;
+        scene.add(counter);
+
+        // --- 4. SWEET GENERATION FUNCTIONS ---
+
+        const sweets = []; // Array to store interactable objects
+
+        // Function: Create a Lollipop
+        function createLollipop(x, z, color) {
+            const group = new THREE.Group();
+
+            // Stick
+            const stickGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.5, 8);
+            const stickMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+            const stick = new THREE.Mesh(stickGeo, stickMat);
+            stick.position.y = 0.75;
+            stick.castShadow = true;
+            group.add(stick);
+
+            // Candy Head
+            const headGeo = new THREE.SphereGeometry(0.4, 32, 32);
+            const headMat = new THREE.MeshStandardMaterial({ 
+                color: color, 
+                roughness: 0.2, 
+                metalness: 0.3,
+                emissive: color,
+                emissiveIntensity: 0.2
+            });
+            const head = new THREE.Mesh(headGeo, headMat);
+            head.position.y = 1.6;
+            head.castShadow = true;
+            group.add(head);
+
+            // Wrapper at bottom
+            const wrapGeo = new THREE.ConeGeometry(0.2, 0.3, 8, 1, true);
+            const wrapMat = new THREE.MeshStandardMaterial({ color: color, side: THREE.DoubleSide });
+            const wrap = new THREE.Mesh(wrapGeo, wrapMat);
+            wrap.position.y = 0.15;
+            group.add(wrap);
+
+            group.position.set(x, 0, z);
+            
+            // Add animation data
+            group.userData = { type: 'lollipop', price: '$0.50' };
+            sweets.push(group);
+            scene.add(group);
+            return group;
+        }
+
+        // Function: Create a Glass Jar
+        function createJar(x, z) {
+            const group = new THREE.Group();
+
+            // Jar Body (Glass)
+            const glassGeo = new THREE.CylinderGeometry(0.6, 0.6, 1.2, 32);
+            const glassMat = new THREE.MeshPhysicalMaterial({
+                color: 0xffffff,
+                transmission: 0.9, // Glass effect
+                opacity: 1,
+                metalness: 0,
+                roughness: 0,
+                ior: 1.5,
+                thickness: 0.5,
+                transparent: true
+            });
+            const jar = new THREE.Mesh(glassGeo, glassMat);
+            jar.position.y = 0.6;
+            jar.castShadow = true;
+            group.add(jar);
+
+            // Lid
+            const lidGeo = new THREE.CylinderGeometry(0.65, 0.65, 0.1, 32);
+            const lidMat = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+            const lid = new THREE.Mesh(lidGeo, lidMat);
+            lid.position.y = 1.25;
+            group.add(lid);
+
+            // Fill with "Jelly Beans" (Random small spheres)
+            for(let i=0; i<15; i++) {
+                const beanGeo = new THREE.SphereGeometry(0.15, 8, 8);
+                const beanMat = new THREE.MeshStandardMaterial({ color: Math.random() * 0xffffff });
+                const bean = new THREE.Mesh(beanGeo, beanMat);
+                bean.position.set(
+                    (Math.random() - 0.5) * 0.8,
+                    0.2 + Math.random() * 0.8,
+                    (Math.random() - 0.5) * 0.8
+                );
+                group.add(bean);
+            }
+
+            group.position.set(x, 0, z);
+            group.userData = { type: 'jar', price: '$2.00' };
+            sweets.push(group);
+            scene.add(group);
+            return group;
+        }
+
+        // --- 5. BUILD THE SHOP ---
+
+        // Place Lollipops on the counter
+        createLollipop(-2.5, -2, 0xff0055);
+        createLollipop(-1.5, -2, 0x00aaff);
+        createLollipop(-0.5, -2, 0xccff00);
+        createLollipop(0.5, -2, 0xffaa00);
+        createLollipop(1.5, -2, 0xaa00ff);
+        createLollipop(2.5, -2, 0xff0055);
+
+        // Place Jars on the counter
+        createJar(-1, -2);
+        createJar(1, -2);
+
+        // --- 6. INTERACTION (RAYCASTER) ---
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const tracker = document.getElementById('cursor-tracker');
+
+        function onMouseMove(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            
+            // Hover effect logic
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(sweets, true); // Check sweets
+            
+            if (intersects.length > 0) {
+                document.body.style.cursor = 'pointer';
+                // Find the root group of the object
+                let obj = intersects[0].object;
+                while(obj.parent && !obj.userData.price) {
+                    obj = obj.parent;
+                }
+                if(obj.userData.price) {
+                    tracker.innerText = `Item: ${obj.userData.type.toUpperCase()} | Price: ${obj.userData.price}`;
+                }
+            } else {
+                document.body.style.cursor = 'default';
+                tracker.innerText = "Hovering: Nothing";
+            }
+        }
+
+        function onClick(event) {
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(sweets, true);
+
+            if (intersects.length > 0) {
+                let obj = intersects[0].object;
+                while(obj.parent && !obj.userData.price) {
+                    obj = obj.parent;
+                }
+                
+                if(obj.userData.price) {
+                    // Simple "Buy" animation
+                    const originalY = obj.position.y;
+                    
+                    // Jump animation
+                    let jumpHeight = 0;
+                    const jumpSpeed = 0.2;
+                    
+                    const jumpInterval = setInterval(() => {
+                        jumpHeight += 0.1;
+                        obj.position.y = originalY + jumpHeight;
+                        obj.rotation.y += 0.2;
+
+                        if(jumpHeight > 1) {
+                            clearInterval(jumpInterval);
+                            const fallInterval = setInterval(() => {
+                                jumpHeight -= 0.1;
+                                obj.position.y = originalY + jumpHeight;
+                                if(jumpHeight <= 0) {
+                                    obj.position.y = originalY;
+                                    obj.rotation.y = 0;
+                                    clearInterval(fallInterval);
+                                }
+                            }, 20);
+                        }
+                    }, 20);
+
+                    alert(`Yum! You bought a ${obj.userData.type} for ${obj.userData.price}!`);
+                }
+            }
+        }
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('click', onClick);
+
+        // --- 7. ANIMATION LOOP ---
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const time = clock.getElapsedTime();
+
+            // Animate Lollipops (Bobbing and Spinning)
+            sweets.forEach((sweet, index) => {
+                if (sweet.userData.type === 'lollipop') {
+                    sweet.rotation.y += 0.02;
+                    sweet.children[1].position.y = 1.6 + Math.sin(time * 2 + index) * 0.05; // Bob the head
+                }
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Handle Window Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
